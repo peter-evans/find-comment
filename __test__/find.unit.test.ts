@@ -1,5 +1,7 @@
 import {findCommentPredicate, findMatchingComment} from '../src/find'
 
+jest.mock('@actions/github', () => ({}))
+
 describe('findCommentPredicate tests', () => {
   test('find by bodyIncludes', async () => {
     expect(
