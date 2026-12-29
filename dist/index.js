@@ -135,7 +135,19 @@ Object.defineProperty(exports, "__esModule", ({ value: true }));
 const core = __importStar(__nccwpck_require__(7484));
 const find_1 = __nccwpck_require__(7233);
 const util_1 = __nccwpck_require__(9023);
+/* eslint-disable  @typescript-eslint/no-explicit-any */
+// Octokit gives no message when it can't connect to any of a host's addresses.
+// The reason for each address is in the AggregateError that caused the failure.
+function isBlankConnectionError(error) {
+    return (error === null || error === void 0 ? void 0 : error.message) === '' && !!error.request && !error.response;
+}
 function getErrorMessage(error) {
+    var _a, _b, _c;
+    if (isBlankConnectionError(error)) {
+        const reasons = (_c = (_b = (_a = error.cause) === null || _a === void 0 ? void 0 : _a.cause) === null || _b === void 0 ? void 0 : _b.errors) === null || _c === void 0 ? void 0 : _c.map(e => e.message).join(', ');
+        const message = `Failed to connect to ${error.request.url}`;
+        return reasons ? `${message}: ${reasons}` : message;
+    }
     if (error instanceof Error)
         return error.message;
     return String(error);
