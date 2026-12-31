@@ -29,6 +29,13 @@ function stringToRegex(s: string): RegExp {
 
 async function fetchComments(inputs: Inputs): Promise<Comment[]> {
   const octokit = github.getOctokit(inputs.token)
+  // If the connection drops partway through a reply, Octokit returns the text
+  // that it has, not an error.
+  octokit.hook.after('request', ({data, url}, {method}) => {
+    if (method === 'GET' && typeof data === 'string') {
+      throw new Error(`Failed to read the reply from ${url}`)
+    }
+  })
   const [owner, repo] = inputs.repository.split('/')
   return await octokit.paginate(octokit.rest.issues.listComments, {
     owner: owner,
