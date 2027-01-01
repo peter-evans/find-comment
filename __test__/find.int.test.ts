@@ -50,4 +50,48 @@ describe('findComment tests', () => {
       server.close()
     }
   })
+
+  test('fails if a proxy keeps closing the connection', async () => {
+    const proxy = createServer().on('connect', (_, socket) => socket.end())
+    await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+    // Wait for 1 second instead of 10 minutes.
+    const shortenLimit = `
+      const wait = setTimeout
+      globalThis.setTimeout = (callback, ms, ...args) =>
+        wait(callback, ms === 600000 ? 1000 : ms, ...args)
+    `
+
+    try {
+      await expect(
+        promisify(execFile)(
+          process.execPath,
+          [
+            '--import',
+            `data:text/javascript,${encodeURIComponent(shortenLimit)}`,
+            join(__dirname, '../dist/index.js')
+          ],
+          {
+            env: {
+              https_proxy: url,
+              INPUT_TOKEN: 'token',
+              INPUT_REPOSITORY: 'owner/repo',
+              'INPUT_ISSUE-NUMBER': '1',
+              'INPUT_BODY-INCLUDES': 'Kansas',
+              INPUT_DIRECTION: 'first',
+              INPUT_NTH: '0'
+            },
+            timeout: 10000
+          }
+        )
+      ).rejects.toMatchObject({
+        code: 1,
+        stdout: expect.stringContaining(
+          '::error::No reply from the GitHub API in 10 minutes.'
+        )
+      })
+    } finally {
+      proxy.close()
+    }
+  }, 15000)
 })

@@ -40,6 +40,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.findComment = exports.findMatchingComment = exports.findCommentPredicate = void 0;
+const core = __importStar(__nccwpck_require__(7484));
 const github = __importStar(__nccwpck_require__(3228));
 function stringToRegex(s) {
     const m = s.match(/^(.)(.*?)\1([gimsuy]*)$/);
@@ -51,6 +52,21 @@ function stringToRegex(s) {
 function fetchComments(inputs) {
     return __awaiter(this, void 0, void 0, function* () {
         const octokit = github.getOctokit(inputs.token);
+        // If a proxy keeps hanging up, undici 6 reconnects without stopping, even if
+        // the request is aborted. Only ending the process stops it. undici gives up by
+        // itself on a connection that goes quiet for 5 minutes, so wait for longer.
+        octokit.hook.wrap('request', (request, options) => __awaiter(this, void 0, void 0, function* () {
+            const timer = setTimeout(() => {
+                core.setFailed("No reply from the GitHub API in 10 minutes. If the runner uses a proxy, check its address, and that it isn't closing connections.");
+                process.exit();
+            }, 10 * 60 * 1000);
+            try {
+                return yield request(options);
+            }
+            finally {
+                clearTimeout(timer);
+            }
+        }));
         // If the connection drops partway through a reply, Octokit returns the text
         // that it has, not an error.
         octokit.hook.after('request', ({ data, url }, { method }) => {
