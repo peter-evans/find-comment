@@ -1,3 +1,4 @@
+import * as core from '@actions/core'
 import * as github from '@actions/github'
 
 export interface Inputs {
@@ -29,6 +30,25 @@ function stringToRegex(s: string): RegExp {
 
 async function fetchComments(inputs: Inputs): Promise<Comment[]> {
   const octokit = github.getOctokit(inputs.token)
+  // If a proxy keeps hanging up, undici 6 reconnects without stopping, even if
+  // the request is aborted. Only ending the process stops it. undici gives up by
+  // itself on a connection that goes quiet for 5 minutes, so wait for longer.
+  octokit.hook.wrap('request', async (request, options) => {
+    const timer = setTimeout(
+      () => {
+        core.setFailed(
+          "No reply from the GitHub API in 10 minutes. If the runner uses a proxy, check its address, and that it isn't closing connections."
+        )
+        process.exit()
+      },
+      10 * 60 * 1000
+    )
+    try {
+      return await request(options)
+    } finally {
+      clearTimeout(timer)
+    }
+  })
   // If the connection drops partway through a reply, Octokit returns the text
   // that it has, not an error.
   octokit.hook.after('request', ({data, url}, {method}) => {
